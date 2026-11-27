@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "SpaceRemote",
+    "slug": "space-remote",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070B1F",
+    "ios": {
+      "bundleIdentifier": "com.daulet.spaceremote",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Нужно, чтобы найти телевизор Android TV в вашей Wi-Fi сети и отправлять команды пульта."
+      }
+    }
+  }
+}

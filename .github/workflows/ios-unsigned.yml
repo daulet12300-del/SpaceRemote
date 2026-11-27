@@ -1,0 +1,50 @@
+name: iOS unsigned build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm install --no-audit --no-fund
+
+      - run: npm run build:test && npm run test:protocol
+
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods dependencies
+        run: cd ios && pod install
+
+      - name: Build Release app without signing
+        run: |
+          cd ios
+          xcodebuild -workspace SpaceRemote.xcworkspace \
+            -scheme SpaceRemote \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          cd ios/build/Build/Products/Release-iphoneos
+          mkdir -p Payload
+          cp -r SpaceRemote.app Payload/
+          zip -r SpaceRemote-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceRemote-unsigned-ipa
+          path: ios/build/Build/Products/Release-iphoneos/SpaceRemote-unsigned.ipa
