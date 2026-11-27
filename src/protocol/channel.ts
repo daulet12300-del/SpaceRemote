@@ -55,8 +55,9 @@ export class Channel {
     if (!info) throw new Error('телевизор не отдал сертификат TLS');
     if (info.pubkey) {
       const der = Buffer.from(String(info.pubkey), 'base64').toString('binary');
-      const key = forge.pki.rsa.publicKeyFromAsn1(forge.asn1.fromDer(der));
-      return { n: key.n.toString(16), e: key.e.toString(16) };
+      // RSAPublicKey ::= SEQUENCE { modulus INTEGER, publicExponent INTEGER }
+      const seq: any = forge.asn1.fromDer(der);
+      return { n: intToHex(seq.value[0].value), e: intToHex(seq.value[1].value) };
     }
     if (info.modulus && info.exponent) {
       return { n: stripHex(info.modulus), e: stripHex(info.exponent) };
@@ -94,4 +95,8 @@ function stripHex(value: string): string {
   let v = String(value).replace(/^0x/i, '').replace(/:/g, '').toLowerCase();
   v = v.replace(/^0+(?=.)/, '');
   return v;
+}
+
+function intToHex(bytes: string): string {
+  return forge.util.bytesToHex(bytes).replace(/^0+(?=.)/, '');
 }
