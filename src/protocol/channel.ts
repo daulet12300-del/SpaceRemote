@@ -1,4 +1,4 @@
-import TLSSocket from 'react-native-tcp-socket';
+import TcpSocket from 'react-native-tcp-socket';
 import { Buffer } from 'buffer';
 import { encodeFrame, FrameReader } from './framing';
 import type { Credentials } from './cert';
@@ -15,13 +15,14 @@ export class Channel {
   constructor(private socket: any, private type: any) {
     this.reader = new FrameReader((frame) => this.push(this.type.decode(frame)));
     socket.on('data', (data: any) => this.reader.push(new Uint8Array(data)));
-    socket.on('error', (err: any) => this.fail(err instanceof Error ? err : new Error(String(err))));
-    socket.on('close', () => this.fail(new Error('Соединение с телевизором закрыто')));
+    socket.on('error', (err: any) => this.fail(new Error(describe(err))));
+    socket.on('close', () => this.fail(new Error('телевизор закрыл соединение')));
   }
 
   static connect(host: string, port: number, creds: Credentials, type: any): Promise<Channel> {
     return new Promise((resolve, reject) => {
-      const socket: any = (TLSSocket as any).connect(
+      // connectTLS — документированный способ открыть TLS-соединение в react-native-tcp-socket.
+      const socket: any = (TcpSocket as any).connectTLS(
         {
           host,
           port,
@@ -31,7 +32,7 @@ export class Channel {
         },
         () => resolve(new Channel(socket, type)),
       );
-      socket.on('error', reject);
+      socket.on('error', (err: any) => reject(new Error(describe(err))));
     });
   }
 
@@ -70,4 +71,10 @@ export class Channel {
     this.failure = this.failure ?? err;
     while (this.waiters.length) this.waiters.shift()!.reject(this.failure);
   }
+}
+
+function describe(err: any): string {
+  if (!err) return 'неизвестная ошибка';
+  const parts = [err.code, err.message].filter(Boolean);
+  return parts.length ? parts.join(': ') : String(err);
 }

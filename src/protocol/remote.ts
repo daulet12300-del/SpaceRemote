@@ -13,7 +13,9 @@ export class RemoteSession {
   }
 
   static async connect(host: string, creds: Credentials, onClose: () => void): Promise<RemoteSession> {
-    const ch = await Channel.connect(host, REMOTE_PORT, creds, RemoteMessage);
+    const ch = await Channel.connect(host, REMOTE_PORT, creds, RemoteMessage).catch((e) => {
+      throw new Error(`подключение к порту 6466: ${e.message}`);
+    });
     return new RemoteSession(ch, onClose);
   }
 
