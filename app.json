@@ -14,10 +14,6 @@
         "NSLocalNetworkUsageDescription": "Нужно, чтобы найти телевизор Android TV в вашей Wi-Fi сети и отправлять команды пульта."
       }
     },
-    "plugins": [
-      "expo-asset"
-    ],
-    "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
