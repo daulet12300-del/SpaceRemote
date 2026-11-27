@@ -12,6 +12,9 @@
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Нужно, чтобы найти телевизор Android TV в вашей Wi-Fi сети и отправлять команды пульта."
       }
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }
