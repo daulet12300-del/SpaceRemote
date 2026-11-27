@@ -30,9 +30,10 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      setCreds(await loadOrCreateCredentials());
+      const c = await loadOrCreateCredentials();
+      setCreds(c);
       setHost(await loadHost());
-    })().catch((e) => setError(String(e)));
+    })().catch((e) => setError(`Не удалось создать ключи: ${e?.message ?? e}`));
     return () => session.current?.close();
   }, []);
 
@@ -46,7 +47,10 @@ export default function App() {
   };
 
   const handleConnect = async (target: string) => {
-    if (!creds) return;
+    if (!creds) {
+      setError('Ключи ещё создаются, подождите немного.');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -84,6 +88,7 @@ export default function App() {
         {screen === 'connect' && (
           <ConnectScreen
             initialHost={host}
+            ready={creds !== null}
             busy={busy}
             error={error}
             onConnect={handleConnect}

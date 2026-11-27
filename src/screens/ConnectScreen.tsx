@@ -1,17 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../theme';
 
 type Props = {
   initialHost: string;
+  ready: boolean;
   busy: boolean;
   error: string | null;
   onConnect: (host: string) => void;
   onForget: () => void;
 };
 
-export function ConnectScreen({ initialHost, busy, error, onConnect, onForget }: Props) {
+export function ConnectScreen({ initialHost, ready, busy, error, onConnect, onForget }: Props) {
   const [host, setHost] = useState(initialHost);
+  // Сохранённый IP приходит асинхронно, поэтому подставляем его, когда он загрузился.
+  useEffect(() => {
+    if (initialHost && !host) setHost(initialHost);
+  }, [initialHost]);
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>SpaceRemote</Text>
@@ -30,10 +35,14 @@ export function ConnectScreen({ initialHost, busy, error, onConnect, onForget }:
       />
       <Pressable
         style={[styles.button, busy && styles.disabled]}
-        disabled={busy || !host.trim()}
+        disabled={busy || !ready || !host.trim()}
         onPress={() => onConnect(host.trim())}
       >
-        {busy ? <ActivityIndicator color={colors.text} /> : <Text style={styles.buttonText}>Подключить</Text>}
+        {busy ? (
+          <ActivityIndicator color={colors.text} />
+        ) : (
+          <Text style={styles.buttonText}>{ready ? 'Подключить' : 'Готовим ключи…'}</Text>
+        )}
       </Pressable>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable onPress={onForget} style={styles.link}>
