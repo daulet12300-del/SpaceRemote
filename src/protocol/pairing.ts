@@ -1,5 +1,5 @@
 import { Channel } from './channel';
-import { computeSecret, publicParamsFromDer, publicParamsFromPem, Credentials } from './cert';
+import { computeSecret, publicParamsFromPem, Credentials } from './cert';
 import { OuterMessage, STATUS_OK, ENCODING_HEX, ROLE_INPUT } from './proto';
 
 export const PAIRING_PORT = 6467;
@@ -51,7 +51,7 @@ export async function pairTelevision(
     if (!/^[0-9a-fA-F]{6}$/.test(pin)) throw new Error('PIN должен состоять из 6 hex-символов');
 
     const client = publicParamsFromPem(creds.certPem);
-    const server = ch.peerPublicParams() ?? publicParamsFromDer(ch.peerCertificateDer());
+    const server = await ch.peerPublicParams();
     const secret = computeSecret(client, server, pin);
     if (secret[0] !== parseInt(pin.slice(0, 2), 16)) {
       throw new Error('Неверный PIN. Посмотрите код на экране телевизора и попробуйте снова.');

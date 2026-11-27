@@ -1,4 +1,5 @@
 import TcpSocket from 'react-native-tcp-socket';
+import * as forge from 'node-forge';
 import { Buffer } from 'buffer';
 import { encodeFrame, FrameReader } from './framing';
 import type { Credentials } from './cert';
@@ -47,21 +48,20 @@ export class Channel {
     return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));
   }
 
-  // Модуль и экспонента сертификата телевизора. Библиотека на iOS может отдавать их готовыми
-  // (modulus / exponent) или только DER-сертификат (raw), поэтому пробуем оба варианта.
-  peerPublicParams(): { n: string; e: string } | null {
-    const info = this.socket.getPeerCertificate(true);
-    if (!info) return null;
+  // На iOS getPeerCertificate асинхронный (возвращает Promise), поэтому его нужно ждать.
+  // Открытый ключ телевизора берём из поля pubkey (DER RSAPublicKey в base64).
+  async peerPublicParams(): Promise<{ n: string; e: string }> {
+    const info = await this.socket.getPeerCertificate();
+    if (!info) throw new Error('телевизор не отдал сертификат TLS');
+    if (info.pubkey) {
+      const der = Buffer.from(String(info.pubkey), 'base64').toString('binary');
+      const key = forge.pki.rsa.publicKeyFromAsn1(forge.asn1.fromDer(der));
+      return { n: key.n.toString(16), e: key.e.toString(16) };
+    }
     if (info.modulus && info.exponent) {
       return { n: stripHex(info.modulus), e: stripHex(info.exponent) };
     }
-    return null;
-  }
-
-  peerCertificateDer(): Uint8Array {
-    const info = this.socket.getPeerCertificate(true);
-    if (!info || !info.raw) throw new Error('библиотека не отдала сертификат телевизора');
-    return new Uint8Array(info.raw);
+    throw new Error('в сертификате телевизора нет открытого ключа');
   }
 
   close(): void {
