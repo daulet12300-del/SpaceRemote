@@ -47,9 +47,20 @@ export class Channel {
     return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));
   }
 
+  // Модуль и экспонента сертификата телевизора. Библиотека на iOS может отдавать их готовыми
+  // (modulus / exponent) или только DER-сертификат (raw), поэтому пробуем оба варианта.
+  peerPublicParams(): { n: string; e: string } | null {
+    const info = this.socket.getPeerCertificate(true);
+    if (!info) return null;
+    if (info.modulus && info.exponent) {
+      return { n: stripHex(info.modulus), e: stripHex(info.exponent) };
+    }
+    return null;
+  }
+
   peerCertificateDer(): Uint8Array {
     const info = this.socket.getPeerCertificate(true);
-    if (!info || !info.raw) throw new Error('Не удалось получить сертификат телевизора');
+    if (!info || !info.raw) throw new Error('библиотека не отдала сертификат телевизора');
     return new Uint8Array(info.raw);
   }
 
@@ -77,4 +88,10 @@ function describe(err: any): string {
   if (!err) return 'неизвестная ошибка';
   const parts = [err.code, err.message].filter(Boolean);
   return parts.length ? parts.join(': ') : String(err);
+}
+
+function stripHex(value: string): string {
+  let v = String(value).replace(/^0x/i, '').replace(/:/g, '').toLowerCase();
+  v = v.replace(/^0+(?=.)/, '');
+  return v;
 }

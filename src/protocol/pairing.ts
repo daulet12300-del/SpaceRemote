@@ -51,7 +51,7 @@ export async function pairTelevision(
     if (!/^[0-9a-fA-F]{6}$/.test(pin)) throw new Error('PIN должен состоять из 6 hex-символов');
 
     const client = publicParamsFromPem(creds.certPem);
-    const server = publicParamsFromDer(ch.peerCertificateDer());
+    const server = ch.peerPublicParams() ?? publicParamsFromDer(ch.peerCertificateDer());
     const secret = computeSecret(client, server, pin);
     if (secret[0] !== parseInt(pin.slice(0, 2), 16)) {
       throw new Error('Неверный PIN. Посмотрите код на экране телевизора и попробуйте снова.');
