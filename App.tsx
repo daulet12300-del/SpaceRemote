@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Starfield } from './src/components/Starfield';
 import { ConnectScreen } from './src/screens/ConnectScreen';
 import { PinScreen } from './src/screens/PinScreen';
@@ -7,6 +8,7 @@ import { RemoteScreen } from './src/screens/RemoteScreen';
 import { pairTelevision } from './src/protocol/pairing';
 import { RemoteSession } from './src/protocol/remote';
 import { Credentials } from './src/protocol/cert';
+import { ConnState } from './src/components/StatusPill';
 import { colors } from './src/theme';
 import {
   forgetPairing,
@@ -19,45 +21,105 @@ import {
 
 type Screen = 'connect' | 'pin' | 'remote';
 
+const MAX_BACKOFF_MS = 15000;
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>('connect');
   const [creds, setCreds] = useState<Credentials | null>(null);
   const [host, setHost] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connState, setConnState] = useState<ConnState>('offline');
+
   const session = useRef<RemoteSession | null>(null);
   const pinResolver = useRef<((pin: string) => void) | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backoff = useRef(1000);
+  const wantRemote = useRef(false); // пользователь хочет быть подключённым
+  const latest = useRef({ host: '', creds: null as Credentials | null });
 
   useEffect(() => {
+    latest.current = { host, creds };
+  }, [host, creds]);
+
+  // Запуск: загружаем сохранённые данные
+  useEffect(() => {
     (async () => {
-      const c = await loadOrCreateCredentials();
-      setCreds(c);
+      setCreds(await loadOrCreateCredentials());
       setHost(await loadHost());
-    })().catch((e) => setError(`Не удалось создать ключи: ${e?.message ?? e}`));
-    return () => session.current?.close();
+    })().catch((e) => setError(String(e)));
+    return () => {
+      wantRemote.current = false;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      session.current?.close();
+    };
   }, []);
 
-  const openRemote = async (target: string, c: Credentials) => {
-    session.current?.close();
-    session.current = await RemoteSession.connect(target, c, () => {
-      setError('Соединение с телевизором потеряно');
-      setScreen('connect');
+  const clearRetry = () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  };
+
+  // Подключение к пульту без повторного сопряжения. Вызывается при старте, после обрыва и при возврате в приложение.
+  const connectRemote = useCallback(async () => {
+    const { host: target, creds: c } = latest.current;
+    if (!c || !target || !wantRemote.current) return;
+    if (session.current?.isAlive()) return;
+    clearRetry();
+    setConnState('connecting');
+    try {
+      session.current = await RemoteSession.connect(target, c, () => {
+        session.current = null;
+        if (wantRemote.current) {
+          setConnState('offline');
+          scheduleRetry();
+        }
+      });
+      backoff.current = 1000;
+      setConnState('online');
+      setError(null);
+    } catch {
+      session.current = null;
+      setConnState('offline');
+      scheduleRetry();
+    }
+  }, []);
+
+  const scheduleRetry = () => {
+    clearRetry();
+    const delay = backoff.current;
+    backoff.current = Math.min(backoff.current * 2, MAX_BACKOFF_MS);
+    retryTimer.current = setTimeout(() => {
+      connectRemote();
+    }, delay);
+  };
+
+  // Возврат в приложение: iOS приостанавливает сокеты в фоне, поэтому переподключаемся сразу.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && wantRemote.current) {
+        backoff.current = 1000;
+        connectRemote();
+      }
     });
+    return () => sub.remove();
+  }, [connectRemote]);
+
+  const openRemote = async (target: string, c: Credentials) => {
+    wantRemote.current = true;
     setScreen('remote');
+    latest.current = { host: target, creds: c };
+    await connectRemote();
   };
 
   const handleConnect = async (target: string) => {
-    if (!creds) {
-      setError('Ключи ещё создаются, подождите немного.');
-      return;
-    }
+    if (!creds) return;
     setError(null);
     setBusy(true);
     try {
       await saveHost(target);
       setHost(target);
       if (!(await isPaired(target))) {
-        // Сопряжение: ждём, пока пользователь введёт PIN с экрана телевизора
         await pairTelevision(target, creds, () => new Promise<string>((resolve) => {
           pinResolver.current = resolve;
           setScreen('pin');
@@ -73,11 +135,30 @@ export default function App() {
     }
   };
 
-  const handleForget = async () => {
+  const handleDisconnect = () => {
+    wantRemote.current = false;
+    clearRetry();
     session.current?.close();
+    session.current = null;
+    setConnState('offline');
+    setScreen('connect');
+  };
+
+  const handleForget = async () => {
+    handleDisconnect();
     await forgetPairing();
     setCreds(await loadOrCreateCredentials());
     setError('Сопряжение сброшено. Подключитесь заново.');
+  };
+
+  const press = (code: number): boolean => {
+    const ok = session.current?.press(code) ?? false;
+    if (!ok && wantRemote.current) {
+      setConnState('offline');
+      backoff.current = 1000;
+      connectRemote();
+    }
+    return ok;
   };
 
   return (
@@ -86,43 +167,35 @@ export default function App() {
       <Starfield />
       <SafeAreaView style={styles.safe}>
         {screen === 'connect' && (
-          <ConnectScreen
-            initialHost={host}
-            ready={creds !== null}
-            busy={busy}
-            error={error}
-            onConnect={handleConnect}
-            onForget={handleForget}
-          />
+          <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut.duration(200)} style={styles.fill}>
+            <ConnectScreen
+              initialHost={host}
+              busy={busy}
+              error={error}
+              onConnect={handleConnect}
+              onForget={handleForget}
+            />
+          </Animated.View>
         )}
         {screen === 'pin' && (
-          <PinScreen
-            onSubmit={(pin) => {
-              pinResolver.current?.(pin);
-              pinResolver.current = null;
-            }}
-            onCancel={() => {
-              pinResolver.current = null;
-              setError(null);
-              setScreen('connect');
-            }}
-          />
+          <Animated.View entering={FadeIn.duration(300)} style={styles.fill}>
+            <PinScreen
+              onSubmit={(pin) => {
+                pinResolver.current?.(pin);
+                pinResolver.current = null;
+              }}
+              onCancel={() => {
+                pinResolver.current = null;
+                setError(null);
+                setScreen('connect');
+              }}
+            />
+          </Animated.View>
         )}
         {screen === 'remote' && (
-          <RemoteScreen
-            press={(code) => {
-              try {
-                session.current?.press(code);
-              } catch (e: any) {
-                setError(e?.message ?? String(e));
-              }
-            }}
-            onDisconnect={() => {
-              session.current?.close();
-              session.current = null;
-              setScreen('connect');
-            }}
-          />
+          <Animated.View entering={FadeIn.duration(300)} style={styles.fill}>
+            <RemoteScreen host={host} state={connState} press={press} onDisconnect={handleDisconnect} />
+          </Animated.View>
         )}
       </SafeAreaView>
     </View>
@@ -130,6 +203,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: colors.bgBottom },
   safe: { flex: 1 },
+  fill: { flex: 1 },
 });

@@ -6,7 +6,7 @@ export const REMOTE_PORT = 6466;
 
 // Сессия пульта: отвечает на служебные сообщения телевизора и отправляет нажатия клавиш.
 export class RemoteSession {
-  private closed = false;
+  private alive = true;
 
   private constructor(private ch: Channel, private onClose: () => void) {
     this.loop();
@@ -19,14 +19,33 @@ export class RemoteSession {
     return new RemoteSession(ch, onClose);
   }
 
-  press(keyCode: number): void {
-    if (this.closed) throw new Error('Нет соединения с телевизором');
-    this.ch.send({ remote_key_inject: { key_code: keyCode, direction: DIRECTION_SHORT } });
+  isAlive(): boolean {
+    return this.alive;
   }
 
+  // Возвращает false, если соединения нет: интерфейс решает, что показать.
+  press(keyCode: number): boolean {
+    if (!this.alive) return false;
+    try {
+      this.ch.send({ remote_key_inject: { key_code: keyCode, direction: DIRECTION_SHORT } });
+      return true;
+    } catch {
+      this.markDead();
+      return false;
+    }
+  }
+
+  // Намеренное закрытие: onClose не вызывается.
   close(): void {
-    this.closed = true;
+    this.alive = false;
     this.ch.close();
+  }
+
+  private markDead(): void {
+    if (!this.alive) return;
+    this.alive = false;
+    this.ch.close();
+    this.onClose();
   }
 
   private async loop(): Promise<void> {
@@ -43,7 +62,7 @@ export class RemoteSession {
                 unknown1: 1,
                 unknown2: '1',
                 package_name: 'com.daulet.spaceremote',
-                app_version: '1.0.0',
+                app_version: '1.1.0',
               },
             },
           });
@@ -54,12 +73,9 @@ export class RemoteSession {
         }
       }
     } catch {
-      // Соединение закрыто: сообщаем интерфейсу
+      // Соединение оборвалось: сообщаем наверх
     } finally {
-      if (!this.closed) {
-        this.closed = true;
-        this.onClose();
-      }
+      this.markDead();
     }
   }
 }

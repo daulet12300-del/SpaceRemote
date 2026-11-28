@@ -1,51 +1,59 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '../theme';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, radius, minTouch } from '../theme';
 
 type Props = {
   initialHost: string;
-  ready: boolean;
   busy: boolean;
   error: string | null;
   onConnect: (host: string) => void;
   onForget: () => void;
 };
 
-export function ConnectScreen({ initialHost, ready, busy, error, onConnect, onForget }: Props) {
+export function ConnectScreen({ initialHost, busy, error, onConnect, onForget }: Props) {
   const [host, setHost] = useState(initialHost);
-  // Сохранённый IP приходит асинхронно, поэтому подставляем его, когда он загрузился.
-  useEffect(() => {
-    if (initialHost && !host) setHost(initialHost);
-  }, [initialHost]);
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>SpaceRemote</Text>
-      <Text style={styles.hint}>
-        Телевизор и телефон должны быть в одной Wi-Fi сети. Введите IP телевизора (Настройки → Сеть).
-      </Text>
-      <TextInput
-        style={styles.input}
-        value={host}
-        onChangeText={setHost}
-        placeholder="192.168.1.50"
-        placeholderTextColor={colors.muted}
-        keyboardType="numbers-and-punctuation"
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <Pressable
-        style={[styles.button, busy && styles.disabled]}
-        disabled={busy || !ready || !host.trim()}
-        onPress={() => onConnect(host.trim())}
-      >
-        {busy ? (
-          <ActivityIndicator color={colors.text} />
-        ) : (
-          <Text style={styles.buttonText}>{ready ? 'Подключить' : 'Готовим ключи…'}</Text>
-        )}
-      </Pressable>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable onPress={onForget} style={styles.link}>
+      <Animated.Text entering={FadeInDown.duration(500)} style={styles.title}>
+        SpaceRemote
+      </Animated.Text>
+      <Animated.Text entering={FadeInDown.delay(80).duration(500)} style={styles.hint}>
+        Телевизор и телефон должны быть в одной Wi-Fi сети. IP находится в настройках телевизора: Сеть.
+      </Animated.Text>
+      <Animated.View entering={FadeInDown.delay(160).duration(500)}>
+        <TextInput
+          style={styles.input}
+          value={host}
+          onChangeText={setHost}
+          placeholder="192.168.1.50"
+          placeholderTextColor={colors.muted}
+          keyboardType="numbers-and-punctuation"
+          autoCapitalize="none"
+          autoCorrect={false}
+          accessibilityLabel="IP адрес телевизора"
+        />
+      </Animated.View>
+      <Animated.View entering={FadeInDown.delay(240).duration(500)}>
+        <Pressable
+          onPress={() => onConnect(host.trim())}
+          disabled={busy || !host.trim()}
+          accessibilityRole="button"
+          accessibilityLabel="Подключить телевизор"
+          style={({ pressed }) => [styles.buttonWrap, (busy || !host.trim()) && styles.disabled, pressed && styles.pressed]}
+        >
+          <LinearGradient colors={[colors.accent, colors.accentDeep]} style={styles.button}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Подключить</Text>}
+          </LinearGradient>
+        </Pressable>
+      </Animated.View>
+      {error ? (
+        <Animated.Text entering={FadeIn} style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Animated.Text>
+      ) : null}
+      <Pressable onPress={onForget} style={styles.link} accessibilityRole="button" accessibilityLabel="Забыть сопряжение">
         <Text style={styles.linkText}>Забыть сопряжение</Text>
       </Pressable>
     </View>
@@ -53,29 +61,26 @@ export function ConnectScreen({ initialHost, ready, busy, error, onConnect, onFo
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { color: colors.text, fontSize: 30, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
-  hint: { color: colors.muted, textAlign: 'center', marginBottom: 24, lineHeight: 20 },
+  wrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  title: { color: colors.text, fontSize: 34, fontWeight: '700', textAlign: 'center', marginBottom: 12, letterSpacing: 0.5 },
+  hint: { color: colors.muted, textAlign: 'center', marginBottom: 28, lineHeight: 21 },
   input: {
-    backgroundColor: colors.panel,
-    borderColor: colors.panelBorder,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: radius.md,
     color: colors.text,
     fontSize: 18,
-    padding: 14,
+    minHeight: minTouch,
+    paddingHorizontal: 16,
     textAlign: 'center',
   },
-  button: {
-    marginTop: 16,
-    backgroundColor: colors.accent,
-    borderRadius: 14,
-    padding: 16,
-    alignItems: 'center',
-  },
-  disabled: { opacity: 0.5 },
+  buttonWrap: { marginTop: 16, borderRadius: radius.md, overflow: 'hidden' },
+  button: { minHeight: minTouch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
+  pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.45 },
   buttonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  error: { color: colors.danger, marginTop: 16, textAlign: 'center' },
-  link: { marginTop: 24, alignItems: 'center' },
-  linkText: { color: colors.muted },
+  error: { color: colors.danger, marginTop: 18, textAlign: 'center', lineHeight: 20 },
+  link: { marginTop: 28, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  linkText: { color: colors.muted, fontSize: 15 },
 });

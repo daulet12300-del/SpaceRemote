@@ -1,60 +1,88 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
-import { colors } from '../theme';
+import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, minTouch } from '../theme';
 
 type Props = {
-  label: string;
+  label?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
-  style?: ViewStyle;
   accent?: boolean;
+  disabled?: boolean;
+  wide?: boolean;
+  style?: ViewStyle;
+  accessibilityLabel: string;
 };
 
-export function Key({ label, onPress, style, accent }: Props) {
+// Кнопка с пружинным нажатием, тактильным откликом и градиентом.
+export function Key({ label, icon, onPress, accent, disabled, wide, style, accessibilityLabel }: Props) {
+  const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  const handleIn = () => {
+    scale.value = withSpring(0.94, { damping: 14, stiffness: 300 });
+  };
+  const handleOut = () => {
+    scale.value = withSpring(1, { damping: 12, stiffness: 220 });
+  };
+  const handlePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onPress();
+  };
+
+  const topColor = accent ? colors.accent : colors.keyTop;
+  const bottomColor = accent ? colors.accentDeep : colors.keyBottom;
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.key,
-        accent && styles.accent,
-        pressed && styles.pressed,
-        style,
-      ]}
-    >
-      <Text style={[styles.label, accent && styles.accentText]}>{label}</Text>
-    </Pressable>
+    <Animated.View style={[animated, wide && styles.wideWrap, style, disabled && styles.disabled]}>
+      <Pressable
+        onPressIn={handleIn}
+        onPressOut={handleOut}
+        onPress={disabled ? undefined : handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled: !!disabled }}
+        style={[styles.touch, wide && styles.wide]}
+      >
+        <LinearGradient colors={[topColor, bottomColor]} style={[styles.face, wide && styles.faceWide]}>
+          {icon ? (
+            <Ionicons name={icon} size={22} color={accent ? '#FFFFFF' : colors.accentSoft} />
+          ) : (
+            <Text style={[styles.label, accent && styles.labelAccent]}>{label}</Text>
+          )}
+        </LinearGradient>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  key: {
-    minWidth: 56,
+  touch: {
+    minWidth: minTouch,
+    minHeight: minTouch,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wide: { width: 96 },
+  wideWrap: { width: 96 },
+  face: {
+    width: 56,
     height: 56,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.key,
     borderWidth: 1,
-    borderColor: colors.panelBorder,
-    margin: 4,
-    paddingHorizontal: 10,
+    borderColor: colors.border,
     shadowColor: colors.accent,
     shadowOpacity: 0.35,
-    shadowRadius: 8,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 0 },
   },
-  accent: {
-    borderColor: colors.accent,
-  },
-  pressed: {
-    backgroundColor: colors.keyPressed,
-    transform: [{ scale: 0.96 }],
-  },
-  label: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  accentText: {
-    color: colors.accentSoft,
-  },
+  faceWide: { width: 96, borderRadius: 28 },
+  label: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  labelAccent: { color: '#FFFFFF' },
+  disabled: { opacity: 0.4 },
 });
