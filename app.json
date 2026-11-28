@@ -18,6 +18,9 @@
       "image": "./assets/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#070B1F"
-    }
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }
