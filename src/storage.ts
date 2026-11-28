@@ -33,3 +33,17 @@ export async function markPaired(host: string): Promise<void> {
 export async function forgetPairing(): Promise<void> {
   await AsyncStorage.multiRemove([PAIRED_KEY, CREDS_KEY]);
 }
+
+const HISTORY_KEY = 'spaceremote.history';
+
+export async function loadHistory(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(HISTORY_KEY);
+  return raw ? (JSON.parse(raw) as string[]) : [];
+}
+
+// Последние уникальные фразы, отправленные на телевизор (до 10).
+export async function pushHistory(text: string): Promise<string[]> {
+  const list = [text, ...(await loadHistory()).filter((t) => t !== text)].slice(0, 10);
+  await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+  return list;
+}

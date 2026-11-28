@@ -5,17 +5,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { Key } from '../components/Key';
 import { StatusPill, ConnState } from '../components/StatusPill';
 import { KeyboardScreen } from './KeyboardScreen';
+import { FieldStatus } from '../protocol/remote';
 import { KEY } from '../keys';
 import { colors, radius, minTouch } from '../theme';
 
 type Props = {
   host: string;
   state: ConnState;
+  field: FieldStatus | null;
   press: (code: number) => boolean;
+  sendText: (text: string) => boolean;
   onDisconnect: () => void;
 };
 
-export function RemoteScreen({ host, state, press, onDisconnect }: Props) {
+export function RemoteScreen({ host, state, field, press, sendText, onDisconnect }: Props) {
   const [keyboard, setKeyboard] = useState(false);
   const online = state === 'online';
   const send = (code: number) => {
@@ -57,7 +60,13 @@ export function RemoteScreen({ host, state, press, onDisconnect }: Props) {
       </View>
 
       {keyboard ? (
-        <KeyboardScreen press={(code) => (online ? press(code) : false)} />
+        <KeyboardScreen
+          enabled={online}
+          textReady={!!field}
+          field={field}
+          press={(code) => (online ? press(code) : false)}
+          sendText={(text) => (online ? sendText(text) : false)}
+        />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <Animated.View entering={FadeInDown.duration(350)} style={styles.row}>

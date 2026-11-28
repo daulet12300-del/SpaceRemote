@@ -6,7 +6,7 @@ import { ConnectScreen } from './src/screens/ConnectScreen';
 import { PinScreen } from './src/screens/PinScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { pairTelevision } from './src/protocol/pairing';
-import { RemoteSession } from './src/protocol/remote';
+import { RemoteSession, FieldStatus } from './src/protocol/remote';
 import { Credentials } from './src/protocol/cert';
 import { ConnState } from './src/components/StatusPill';
 import { colors } from './src/theme';
@@ -30,6 +30,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connState, setConnState] = useState<ConnState>('offline');
+  const [field, setField] = useState<FieldStatus | null>(null);
 
   const session = useRef<RemoteSession | null>(null);
   const pinResolver = useRef<((pin: string) => void) | null>(null);
@@ -68,12 +69,16 @@ export default function App() {
     clearRetry();
     setConnState('connecting');
     try {
-      session.current = await RemoteSession.connect(target, c, () => {
-        session.current = null;
-        if (wantRemote.current) {
-          setConnState('offline');
-          scheduleRetry();
-        }
+      session.current = await RemoteSession.connect(target, c, {
+        onClose: () => {
+          session.current = null;
+          setField(null);
+          if (wantRemote.current) {
+            setConnState('offline');
+            scheduleRetry();
+          }
+        },
+        onField: (status) => setField(status),
       });
       backoff.current = 1000;
       setConnState('online');
@@ -151,13 +156,24 @@ export default function App() {
     setError('Сопряжение сброшено. Подключитесь заново.');
   };
 
-  const press = (code: number): boolean => {
-    const ok = session.current?.press(code) ?? false;
-    if (!ok && wantRemote.current) {
+  // Любая неудачная отправка означает обрыв: сразу пробуем переподключиться.
+  const afterFailure = () => {
+    if (wantRemote.current) {
       setConnState('offline');
       backoff.current = 1000;
       connectRemote();
     }
+  };
+
+  const press = (code: number): boolean => {
+    const ok = session.current?.press(code) ?? false;
+    if (!ok) afterFailure();
+    return ok;
+  };
+
+  const sendText = (text: string): boolean => {
+    const ok = session.current?.sendText(text) ?? false;
+    if (!ok) afterFailure();
     return ok;
   };
 
@@ -194,7 +210,14 @@ export default function App() {
         )}
         {screen === 'remote' && (
           <Animated.View entering={FadeIn.duration(300)} style={styles.fill}>
-            <RemoteScreen host={host} state={connState} press={press} onDisconnect={handleDisconnect} />
+            <RemoteScreen
+              host={host}
+              state={connState}
+              field={field}
+              press={press}
+              sendText={sendText}
+              onDisconnect={handleDisconnect}
+            />
           </Animated.View>
         )}
       </SafeAreaView>

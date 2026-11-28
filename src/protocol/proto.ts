@@ -99,6 +99,40 @@ message RemoteKeyInject {
 message RemoteAppLinkLaunchRequest {
   string app_link = 1;
 }
+message RemoteAppInfo {
+  int32 counter = 1;
+  string label = 10;
+  string app_package = 12;
+}
+message RemoteTextFieldStatus {
+  int32 counter_field = 1;
+  string value = 2;
+  int32 start = 3;
+  int32 end = 4;
+  int32 int5 = 5;
+  string label = 6;
+}
+message RemoteImeKeyInject {
+  RemoteAppInfo app_info = 1;
+  RemoteTextFieldStatus text_field_status = 2;
+}
+message RemoteImeShowRequest {
+  RemoteTextFieldStatus remote_text_field_status = 2;
+}
+message RemoteImeObject {
+  int32 start = 1;
+  int32 end = 2;
+  string value = 3;
+}
+message RemoteEditInfo {
+  int32 insert = 1;
+  RemoteImeObject text_field_status = 2;
+}
+message RemoteImeBatchEdit {
+  int32 ime_counter = 1;
+  int32 field_counter = 2;
+  repeated RemoteEditInfo edit_info = 3;
+}
 message RemoteMessage {
   RemoteConfigure remote_configure = 1;
   RemoteSetActive remote_set_active = 2;
@@ -106,6 +140,9 @@ message RemoteMessage {
   RemotePingRequest remote_ping_request = 8;
   RemotePingResponse remote_ping_response = 9;
   RemoteKeyInject remote_key_inject = 10;
+  RemoteImeKeyInject remote_ime_key_inject = 20;
+  RemoteImeBatchEdit remote_ime_batch_edit = 21;
+  RemoteImeShowRequest remote_ime_show_request = 22;
   RemoteAppLinkLaunchRequest remote_app_link_launch_request = 90;
 }
 enum RemoteDirection {
@@ -165,5 +202,6 @@ export const ENCODING_HEX = 3;
 export const ROLE_INPUT = 1;
 export const DIRECTION_SHORT = 3;
 
-// Битовые флаги функций пульта: PING | KEY | POWER | VOLUME | APP_LINK.
-export const ACTIVE_FEATURES = 1 | 2 | 32 | 64 | 512;
+// Битовые флаги функций пульта: PING | KEY | IME | POWER | VOLUME | APP_LINK.
+// IME (4) нужен, чтобы телевизор присылал состояние текстового поля и принимал введённый текст.
+export const ACTIVE_FEATURES = 1 | 2 | 4 | 32 | 64 | 512;
