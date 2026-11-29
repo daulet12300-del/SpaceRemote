@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
@@ -7,6 +7,7 @@ import { OnScreenKeyboard } from '../components/OnScreenKeyboard';
 import { FieldStatus } from '../protocol/remote';
 import { KEY, keyCodeForChar } from '../keys';
 import { loadHistory, pushHistory } from '../storage';
+import { GRID_CHARS, Pos, buildGrid, findChar, pathTo } from '../keyboard/gridTyper';
 import { colors, radius, minTouch } from '../theme';
 
 type Props = {
@@ -17,13 +18,20 @@ type Props = {
   sendText: (text: string) => boolean;
 };
 
-type Mode = 'screen' | 'dictate';
+type Mode = 'screen' | 'dictate' | 'grid';
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function KeyboardScreen({ enabled, textReady, field, press, sendText }: Props) {
   const [mode, setMode] = useState<Mode>('screen');
   const [notice, setNotice] = useState<string | null>(null);
   const [dictation, setDictation] = useState('');
   const [history, setHistory] = useState<string[]>([]);
+  const [gridLang, setGridLang] = useState<'ru' | 'en'>('en');
+  const [cols, setCols] = useState(7);
+  const [gridText, setGridText] = useState('');
+  const [typing, setTyping] = useState(false);
+  const cursor = useRef<Pos>({ r: 0, c: 0 });
 
   useEffect(() => {
     loadHistory().then(setHistory).catch(() => {});
@@ -39,7 +47,9 @@ export function KeyboardScreen({ enabled, textReady, field, press, sendText }: P
     }
     const code = keyCodeForChar(ch);
     if (code === null) {
-      setNotice('Откройте поле ввода на телевизоре, и символы появятся там.');
+      // Поле не обнаружено, но телевизор мог его не сообщить: пробуем отправить текстом.
+      sendText(ch);
+      setNotice('ТВ не сообщил о поле ввода. Если ничего не печатается, откройте вкладку «Сетка ТВ».');
       return;
     }
     press(code);
@@ -48,13 +58,13 @@ export function KeyboardScreen({ enabled, textReady, field, press, sendText }: P
 
   const sendPhrase = async (text: string) => {
     if (!enabled || !text) return;
-    const ok = textReady ? sendText(text) : sendAsKeys(text);
+    const ok = textReady ? sendText(text) : (sendAsKeys(text) || sendText(text));
     if (ok) {
       setDictation('');
       setHistory(await pushHistory(text));
       setNotice(null);
     } else {
-      setNotice('Откройте поле ввода на телевизоре, например поиск.');
+      setNotice('Не удалось отправить. Для YouTube используйте вкладку «Сетка ТВ».');
     }
   };
 
@@ -68,6 +78,33 @@ export function KeyboardScreen({ enabled, textReady, field, press, sendText }: P
       }
     }
     return sent;
+  };
+
+  // Печать по сетке: курсор на ТВ должен стоять на первой клавише (а, a).
+  const typeOnGrid = async () => {
+    const grid = buildGrid(GRID_CHARS[gridLang], cols);
+    setTyping(true);
+    let skipped = 0;
+    for (const ch of gridText) {
+      const target = findChar(grid, ch);
+      if (!target) {
+        skipped++;
+        continue;
+      }
+      const { keys, end } = pathTo(grid, cursor.current, target);
+      for (const k of keys) {
+        if (!press(k)) {
+          setTyping(false);
+          setNotice('Связь потеряна, печать остановлена.');
+          return;
+        }
+        await sleep(90);
+      }
+      cursor.current = end;
+    }
+    setTyping(false);
+    setGridText('');
+    setNotice(skipped ? `Пропущено символов, которых нет в сетке: ${skipped}.` : null);
   };
 
   const pasteFromClipboard = async () => {
@@ -108,6 +145,14 @@ export function KeyboardScreen({ enabled, textReady, field, press, sendText }: P
         >
           <Text style={[styles.modeText, mode === 'dictate' && styles.modeTextActive]}>Диктовка</Text>
         </Pressable>
+        <Pressable
+          onPress={() => setMode('grid')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: mode === 'grid' }}
+          style={[styles.mode, mode === 'grid' && styles.modeActive]}
+        >
+          <Text style={[styles.modeText, mode === 'grid' && styles.modeTextActive]}>Сетка ТВ</Text>
+        </Pressable>
       </View>
 
       {notice ? (
@@ -124,6 +169,65 @@ export function KeyboardScreen({ enabled, textReady, field, press, sendText }: P
           onEnter={() => enabled && press(KEY.ENTER)}
           onSpace={() => typeChar(' ')}
         />
+      ) : mode === 'grid' ? (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dictate}>
+          <Text style={styles.hint}>
+            Для YouTube и других приложений со своей клавиатурой на экране. Поставьте курсор на ТВ на первую клавишу (а или a), задайте число букв в строке и нажмите «Напечатать». Приложение само пройдёт стрелками и нажмёт OK.
+          </Text>
+          <View style={styles.row}>
+            {(['en', 'ru'] as const).map((l) => (
+              <Pressable
+                key={l}
+                onPress={() => setGridLang(l)}
+                accessibilityRole="button"
+                accessibilityLabel={l === 'en' ? 'Сетка English' : 'Сетка русская'}
+                style={[styles.action, gridLang === l && styles.actionAccent]}
+              >
+                <Text style={[styles.actionText, gridLang === l && { color: '#FFFFFF' }]}>{l === 'en' ? 'English' : 'Русская'}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <Pressable onPress={() => setCols((c) => Math.max(3, c - 1))} accessibilityRole="button" accessibilityLabel="Меньше букв в строке" style={styles.action}>
+              <Ionicons name="remove" size={20} color={colors.accentSoft} />
+            </Pressable>
+            <View style={[styles.action, { flex: 2 }]}>
+              <Text style={styles.actionText}>Букв в строке: {cols}</Text>
+            </View>
+            <Pressable onPress={() => setCols((c) => Math.min(14, c + 1))} accessibilityRole="button" accessibilityLabel="Больше букв в строке" style={styles.action}>
+              <Ionicons name="add" size={20} color={colors.accentSoft} />
+            </Pressable>
+          </View>
+          <TextInput
+            value={gridText}
+            onChangeText={setGridText}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="Что напечатать"
+            placeholderTextColor={colors.muted}
+            style={[styles.input, { minHeight: 56, marginTop: 14 }]}
+            accessibilityLabel="Текст для печати по сетке"
+          />
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => { cursor.current = { r: 0, c: 0 }; setNotice('Курсор считается на первой клавише.'); }}
+              accessibilityRole="button"
+              accessibilityLabel="Курсор на первой клавише"
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>Курсор в начале</Text>
+            </Pressable>
+            <Pressable
+              onPress={typeOnGrid}
+              disabled={!enabled || typing || !gridText}
+              accessibilityRole="button"
+              accessibilityLabel="Напечатать на телевизоре"
+              style={[styles.action, styles.actionAccent, (!enabled || typing || !gridText) && styles.disabled]}
+            >
+              <Text style={[styles.actionText, { color: '#FFFFFF' }]}>{typing ? 'Печатаю…' : 'Напечатать'}</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dictate}>
           <Text style={styles.hint}>

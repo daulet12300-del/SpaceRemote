@@ -7,7 +7,7 @@
     "start": "expo start",
     "prebuild:ios": "expo prebuild --platform ios --clean --no-install",
     "test:protocol": "node test/protocol.test.js",
-    "build:test": "tsc --outDir build-test --module commonjs --target ES2019 --esModuleInterop --skipLibCheck src/protocol/framing.ts src/protocol/proto.ts src/protocol/cert.ts"
+    "build:test": "tsc --outDir build-test --module commonjs --target ES2019 --esModuleInterop --skipLibCheck src/protocol/framing.ts src/protocol/proto.ts src/protocol/cert.ts src/keyboard/gridTyper.ts src/keys.ts"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.23.1",

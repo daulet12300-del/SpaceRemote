@@ -4,9 +4,9 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const dir = path.join(__dirname, '..', 'build-test');
-const { encodeFrame, FrameReader } = require(path.join(dir, 'framing.js'));
-const proto = require(path.join(dir, 'proto.js'));
-const cert = require(path.join(dir, 'cert.js'));
+const { encodeFrame, FrameReader } = require(path.join(dir, 'protocol/framing.js'));
+const proto = require(path.join(dir, 'protocol/proto.js'));
+const cert = require(path.join(dir, 'protocol/cert.js'));
 
 // 1. Кадрирование: сообщение длиной 300 байт, пришедшее кусками по 7 байт
 const payload = new Uint8Array(300).map((_, i) => i & 0xff);
@@ -52,3 +52,15 @@ fs.writeFileSync(
   JSON.stringify({ client: client.certPem, server: server.certPem, pin, secret: Buffer.from(secret).toString('hex') }),
 );
 console.log('ok secret computed, vector written to the temp dir');
+
+// 5. Печать по сетке: путь на примере сетки из 7 колонок
+{
+  const g = require(path.join(dir, 'keyboard/gridTyper.js'));
+  const grid = g.buildGrid(g.GRID_CHARS.en, 7);
+  const t = g.findChar(grid, 'k'); // 11-я буква: ряд 1, колонка 3
+  assert.deepStrictEqual(t, { r: 1, c: 3 });
+  const { keys, end } = g.pathTo(grid, { r: 0, c: 0 }, t);
+  assert.deepStrictEqual(keys, [20, 22, 22, 22, 23]); // вниз, 3 вправо, OK
+  assert.deepStrictEqual(end, t);
+  console.log('ok grid path');
+}

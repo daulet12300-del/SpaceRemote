@@ -49,9 +49,9 @@ export function OnScreenKeyboard({ onChar, onDelete, onEnter, onSpace, enabled }
             <KeyBtn wide icon={shift ? 'arrow-up' : 'arrow-up-outline'} label="Регистр" onPress={() => setShift((s) => !s)} active={shift} enabled={enabled} />
           ) : null}
           {row.map((ch) => (
-            <View key={ch} style={styles.keyWrap}>
+            <React.Fragment key={ch}>
               <KeyBtn label={!symbols && shift ? ch.toUpperCase() : ch} onPress={() => tap(ch)} enabled={enabled} />
-            </View>
+            </React.Fragment>
           ))}
           {i === rows.length - 1 ? (
             <KeyBtn wide icon="backspace-outline" label="Стереть" onPress={onDelete} enabled={enabled} />
@@ -126,7 +126,6 @@ const styles = StyleSheet.create({
   },
   previewSpacer: { height: 44 },
   row: { flexDirection: 'row', justifyContent: 'center', marginBottom: 6, gap: 5 },
-  keyWrap: { flex: 1, maxWidth: 40 },
   key: {
     flex: 1,
     maxWidth: 40,
